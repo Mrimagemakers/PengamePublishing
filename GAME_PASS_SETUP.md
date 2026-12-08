@@ -1,5 +1,26 @@
 # PenGame Publishing Games Pass
 
+## Full lock for Porch War (pilot, December 2026)
+
+**What's new:** Porch War can now be played only from the Games Pass server, not from public GitHub Pages. Its files go into the private Cloudflare R2 bucket `pengame-private-levels` (under `games/porch-war/`), and the Worker serves them at `<worker>/g/porch-war/` only to a browser that signed in at `/play` and holds a 24-hour play cookie for that game. Without one, the player gets a "Sign in to play" page. Because the files no longer come from GitHub, the Porch War repo can be made private once this works.
+
+- Server: `serveLockedGame` in `server/gamepass/worker.js`; the games it serves are listed in `LOCKED_GAMES` in `wrangler.toml` (now `porch-war`). Tests: `tests/locked.test.mjs`.
+- Website: set the GitHub variable `VITE_LOCKED_GAMES=porch-war`. The members' library and `/play` then send players to the locked address, and the old public copy's gate script forwards anyone who still has its link.
+- Uploading the game: `node scripts/upload-locked-game.mjs porch-war <path to a PorchWar checkout>` from a computer signed in to Cloudflare (`npx wrangler login`). Add `--dry-run` to see the list first (56 files, about 16 MB today). Re-run it after each game update.
+
+**To switch it on (after the sign-in gate steps above):**
+
+1. Upload Porch War with the script above, then deploy the Worker again (`npx wrangler deploy` in `server/gamepass`).
+2. Set `VITE_LOCKED_GAMES=porch-war` in GitHub and re-run the Pages deploy.
+3. Test on a phone, a computer and the Quest: open Porch War from the members' library, sign in, play a round. Open `<worker>/g/porch-war/` in a private window and check you get the sign-in page, not the game.
+4. Only then: make the PorchWar repo private and turn off its GitHub Pages.
+
+**Worth knowing:**
+
+- Best on a custom address such as `play.pengamepublishing.com` (Worker custom domain). On a `workers.dev` address the site's kid and teen modes aren't passed to the game.
+- A locked game can't fall back to opening when the server is down, since its files are only on the server.
+- A play token still isn't tied to one person: someone who copies a signed-in player's cookie gets 24 hours of that game. A device limit can come later.
+
 ## Sign-in gate and single-game sales (November 23, 2026)
 
 **What's built:**

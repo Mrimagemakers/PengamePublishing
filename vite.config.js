@@ -31,7 +31,7 @@ function gateConfig() {
     generateBundle() {
       const apiUrl = (process.env.VITE_GAMEPASS_API_URL || '').replace(/\/$/, '')
       const enabled = process.env.VITE_GATE_ENABLED === 'true' && Boolean(apiUrl)
-      this.emitFile({ type: 'asset', fileName: 'gate-config.json', source: JSON.stringify({ enabled, apiUrl: enabled ? apiUrl : '' }) })
+      this.emitFile({ type: 'asset', fileName: 'gate-config.json', source: JSON.stringify({ enabled, apiUrl: enabled ? apiUrl : '', locked: enabled ? (process.env.VITE_LOCKED_GAMES || '').split(',').map(s => s.trim()).filter(Boolean) : [] }) })
     },
   }
 }

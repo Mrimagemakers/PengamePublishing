@@ -5,6 +5,11 @@ export const apiUrl = import.meta.env.VITE_GAMEPASS_API_URL;
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://isdikaghisuptqthlqqw.supabase.co';
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_Skg0BrZbf1Qdqp6pDDT8ag_-WHgN3S3';
 export const auth = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+// Games moved behind the full lock (VITE_LOCKED_GAMES, matching the Worker's LOCKED_GAMES).
+// Only used while the sign-in gate is on; until then every game opens from its usual address.
+export const gateOn = import.meta.env.VITE_GATE_ENABLED === 'true' && Boolean(apiUrl && auth);
+export const LOCKED_GAMES = (import.meta.env.VITE_LOCKED_GAMES || '').split(',').map(s => s.trim()).filter(Boolean);
+export const lockedPlayUrl = (id) => (gateOn && LOCKED_GAMES.includes(id) ? `${apiUrl.replace(/\/$/, '')}/g/${id}/` : null);
 export async function passApi(path, body) {
   if (!apiUrl) throw new Error('Game Pass is being connected. Membership sales are not open yet.');
   const session = auth ? (await auth.auth.getSession()).data.session : null;
