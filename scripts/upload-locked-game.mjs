@@ -1,6 +1,6 @@
 // Copies a game's files into the private bucket the Games Pass server reads from.
 //   node scripts/upload-locked-game.mjs <game-id> <folder> [--dry-run]
-// e.g. node scripts/upload-locked-game.mjs porch-war ../PorchWar
+// e.g. node scripts/upload-locked-game.mjs cruising-usa ../CrusingUSA
 // Run it from a computer signed in to Cloudflare (npx wrangler login). Files land at
 // pengame-private-levels/games/<game-id>/<path> and are served at <server>/g/<game-id>/<path>
 // only to signed-in buyers and Games Pass members. Re-run it after every game update.
