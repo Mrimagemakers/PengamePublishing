@@ -94,14 +94,6 @@ const MOTIFS = {
       <path d="M40 340 h220" stroke={DIM} strokeDasharray="10 8" />
     </>
   ),
-  porch: (
-    <>
-      <path d="M40 210 L150 130 L260 210" />
-      <path d="M60 210 V330 M240 210 V330 M40 330 H260" />
-      <path d="M90 330 V270 M120 330 V270 M180 330 V270 M210 330 V270 M80 270 H220" stroke={DIM} />
-      <path d="M20 360 H280 M40 380 H260" stroke={DIM} />
-    </>
-  ),
   pen: (
     <>
       <path d="M80 330 L210 120 L232 134 L102 344 L74 352 Z" />

@@ -81,15 +81,6 @@
       "playUrl": "https://mrimagemakers.github.io/NiasVRWorld/"
     },
     {
-      "id": "porch-war",
-      "kind": "game",
-      "title": "Porch War",
-      "price": "$4.99",
-      "priceId": "price_1UepaiFYqbWqjN88mAYQ23Dk",
-      "checkoutUrl": "https://buy.stripe.com/8x2fZhbdRfNtgws5JC4wM0g",
-      "playUrl": "https://mrimagemakers.github.io/PorchWar/"
-    },
-    {
       "id": "hues-got-flow",
       "kind": "game",
       "title": "Hue’s Got Flow: The Coloring Odyssey",
