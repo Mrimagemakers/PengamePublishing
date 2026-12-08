@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import GATE from './src/data/gate-settings.json' with { type: 'json' }
 
 // Publish website artwork already uploaded to the repository's images/ folder.
 function publishWebsiteImages() {
@@ -29,12 +30,14 @@ function gateConfig() {
     name: 'gate-config',
     apply: 'build',
     generateBundle() {
-      const apiUrl = (process.env.VITE_GAMEPASS_API_URL || '').replace(/\/$/, '')
+      const apiUrl = (process.env.VITE_GAMEPASS_API_URL || GATE.apiUrl || '').replace(/\/$/, '')
+      const mode = process.env.VITE_GATE_ENABLED || GATE.gateEnabled
+      const lockedList = process.env.VITE_LOCKED_GAMES || GATE.lockedGames || ''
       // VITE_GATE_ENABLED=true: every game with the gate script asks for sign-in.
       // VITE_GATE_ENABLED=locked: only the games in VITE_LOCKED_GAMES move behind the lock; the rest stay open.
-      const enabled = process.env.VITE_GATE_ENABLED === 'true' && Boolean(apiUrl)
-      const live = (enabled || process.env.VITE_GATE_ENABLED === 'locked') && Boolean(apiUrl)
-      this.emitFile({ type: 'asset', fileName: 'gate-config.json', source: JSON.stringify({ enabled, apiUrl: live ? apiUrl : '', locked: live ? (process.env.VITE_LOCKED_GAMES || '').split(',').map(s => s.trim()).filter(Boolean) : [] }) })
+      const enabled = mode === 'true' && Boolean(apiUrl)
+      const live = (enabled || mode === 'locked') && Boolean(apiUrl)
+      this.emitFile({ type: 'asset', fileName: 'gate-config.json', source: JSON.stringify({ enabled, apiUrl: live ? apiUrl : '', locked: live ? lockedList.split(',').map(s => s.trim()).filter(Boolean) : [] }) })
     },
   }
 }
