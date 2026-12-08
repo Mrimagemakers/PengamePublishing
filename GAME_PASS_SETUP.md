@@ -2,16 +2,19 @@
 
 ## Full lock for Cruising USA (pilot, December 2026)
 
-**What's new:** Cruising USA can now be played only from the Games Pass server, not from public GitHub Pages. Its files go into the private Cloudflare R2 bucket `pengame-private-levels` (under `games/cruising-usa/`), and the Worker serves them at `<worker>/g/cruising-usa/` only to a browser that signed in at `/play` and holds a 24-hour play cookie for that game. Without one, the player gets a "Sign in to play" page. Because the files no longer come from GitHub, the Cruising USA repo can be made private once this works.
+**What's new:** Cruising USA can now be played only from the Games Pass server, not from public GitHub Pages. Its files live in the Worker's private Cloudflare KV store `pengame-game-files` (free plan, under `games/cruising-usa/`), and the Worker serves them at `<worker>/g/cruising-usa/` only to a browser that signed in at `/play` and holds a 24-hour play cookie for that game. Without one, the player gets a "Sign in to play" page. Because the files no longer come from GitHub, the Cruising USA repo can be made private once this works.
 
 - Server: `serveLockedGame` in `server/gamepass/worker.js`; the games it serves are listed in `LOCKED_GAMES` in `wrangler.toml` (now `cruising-usa`). Tests: `tests/locked.test.mjs`.
 - Website: set the GitHub variable `VITE_LOCKED_GAMES=cruising-usa`. The members' library and `/play` then send players to the locked address, and the old public copy's gate script forwards anyone who still has its link.
-- Uploading the game: `node scripts/upload-locked-game.mjs cruising-usa <path to a CrusingUSA checkout>` from a computer signed in to Cloudflare (`npx wrangler login`). Add `--dry-run` to see the list first (10 files, about 4.4 MB today). Re-run it after each game update.
+- Getting the files in: `LOCKED_SOURCES` in `wrangler.toml` names each game's repo, commit and file sizes. Every 15 minutes the Worker's cron copies any game whose commit changed from GitHub into KV, checking each file's size. To publish a game update, run `node scripts/locked-source.mjs cruising-usa <path to a CrusingUSA checkout> Mrimagemakers/CrusingUSA`, paste the output into `LOCKED_SOURCES` and deploy. Once the repo is private, the copy already in KV keeps working; to publish later updates, add a read-only GitHub token for that repo as the Worker secret `GITHUB_TOKEN`.
+- R2 is optional: if a private R2 bucket is bound as `LEVELS`, it is used instead of KV (`scripts/upload-locked-game.mjs` fills it). R2 needs billing turned on in Cloudflare, so the pilot doesn't use it.
+
+**Status on Dec 8:** the Worker `pengame-gamepass` is deployed in Cloudflare (`https://pengame-gamepass.mrimagemakers-414.workers.dev`) with all the settings above, the KV store and the `GATE_SECRET` secret. Still to add: the `STRIPE_SECRET_KEY` secret (Workers & Pages → pengame-gamepass → Settings → Variables and Secrets → Add → type Secret).
 
 **To switch it on (after the sign-in gate steps above):**
 
-1. Upload Cruising USA with the script above, then deploy the Worker again (`npx wrangler deploy` in `server/gamepass`).
-2. Set `VITE_LOCKED_GAMES=cruising-usa` in GitHub and re-run the Pages deploy.
+1. Add `STRIPE_SECRET_KEY` as above and check `<worker>/status` shows `"ready":true`.
+2. In GitHub, set `VITE_GAMEPASS_API_URL` to the Worker address, `VITE_GATE_ENABLED=true` and `VITE_LOCKED_GAMES=cruising-usa`, and re-run the Pages deploy.
 3. Test on a phone, a computer and the Quest: open Cruising USA from the members' library, sign in, drive a few minutes. Open `<worker>/g/cruising-usa/` in a private window and check you get the sign-in page, not the game.
 4. Only then: make the CrusingUSA repo private and turn off its GitHub Pages.
 

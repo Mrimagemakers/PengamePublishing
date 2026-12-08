@@ -108,3 +108,60 @@ test('helpers', () => {
   assert.equal(contentType('x.WEBP'), 'image/webp');
   assert.equal(contentType('x.unknown'), 'application/octet-stream');
 });
+
+function memoryKV() {
+  const store = new Map();
+  return {
+    store,
+    async get(key) { return store.has(key) ? store.get(key).value : null; },
+    async getWithMetadata(key) {
+      if (!store.has(key)) return { value: null, metadata: null };
+      const { value, metadata } = store.get(key);
+      return { value: new Blob([value]).stream(), metadata };
+    },
+    async put(key, value, opts = {}) { store.set(key, { value, metadata: opts.metadata ?? null }); },
+  };
+}
+
+test('the cron copies a locked game from GitHub into KV once per commit, checking sizes', async () => {
+  const { importLockedGames } = await import('../server/gamepass/worker.js');
+  const GAME_FILES = memoryKV();
+  const ref = 'a'.repeat(40);
+  const LOCKED_SOURCES = JSON.stringify({ 'cruising-usa': { repo: 'Mrimagemakers/CrusingUSA', ref, files: { 'index.html': 5, 'assets/car.glb': 3 } } });
+  const fetched = [];
+  const fetcher = async (u) => { fetched.push(u); return new Response(u.endsWith('index.html') ? 'hello' : 'abc'); };
+  const r1 = await importLockedGames({ GAME_FILES, LOCKED_SOURCES }, fetcher);
+  assert.equal(r1['cruising-usa'], 'imported 2 files');
+  assert.equal(fetched[0], `https://raw.githubusercontent.com/Mrimagemakers/CrusingUSA/${ref}/index.html`);
+  assert.equal(GAME_FILES.store.get('games/cruising-usa/assets/car.glb').metadata.type, 'model/gltf-binary');
+  assert.equal(GAME_FILES.store.get('imported:cruising-usa').value, ref);
+  const r2 = await importLockedGames({ GAME_FILES, LOCKED_SOURCES }, fetcher);
+  assert.equal(r2['cruising-usa'], 'up to date');
+  assert.equal(fetched.length, 2);
+  const bad = memoryKV();
+  const r3 = await importLockedGames({ GAME_FILES: bad, LOCKED_SOURCES }, async () => new Response('short'.slice(0, 2)));
+  assert.equal(r3['cruising-usa'].stored, 0);
+  assert.equal(bad.store.has('imported:cruising-usa'), false);
+  const r4 = await importLockedGames({ GAME_FILES: memoryKV(), LOCKED_SOURCES: JSON.stringify({ 'not-a-game': { repo: 'a/b', ref, files: {} } }) }, fetcher);
+  assert.equal(r4['not-a-game'], 'bad source');
+});
+
+test('with no R2 bucket, locked files come from KV, behind the same sign-in check', async () => {
+  const GAME_FILES = memoryKV();
+  for (const [k, v] of Object.entries(files)) await GAME_FILES.put(k, new TextEncoder().encode(v), { metadata: { type: k.endsWith('.glb') ? 'model/gltf-binary' : undefined, etag: 'abc' } });
+  const kenv = { ...env, LEVELS: undefined, GAME_FILES };
+  const kget = (path, headers = {}) => worker.fetch(new Request('https://play.example.com' + path, { headers }), kenv);
+  assert.equal((await kget('/g/cruising-usa/game.js')).status, 401);
+  const c = await cookieFor();
+  const page = await kget('/g/cruising-usa/', c);
+  assert.equal(page.status, 200);
+  assert.equal(await page.text(), '<h1>Cruising USA</h1>');
+  assert.equal(page.headers.get('Content-Type'), 'text/html; charset=utf-8');
+  assert.equal(page.headers.get('Cache-Control'), 'private, no-cache');
+  const glb = await kget('/g/cruising-usa/models/fabios_pizzeria.glb', c);
+  assert.equal(glb.headers.get('Content-Type'), 'model/gltf-binary');
+  assert.equal(await glb.text(), '0123456789');
+  assert.equal((await kget('/g/cruising-usa/game.js', { ...c, 'If-None-Match': '"abc"' })).status, 304);
+  assert.equal((await kget('/g/cruising-usa/missing.js', c)).status, 404);
+  assert.equal((await kget('/g/cruising-usa/missing.html', c)).status, 404);
+});

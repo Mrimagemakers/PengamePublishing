@@ -14,6 +14,19 @@ LOCKED_GAMES = "cruising-usa"
 SUPABASE_URL = "https://isdikaghisuptqthlqqw.supabase.co"
 SUPABASE_ANON_KEY = "sb_publishable_Skg0BrZbf1Qdqp6pDDT8ag_-WHgN3S3"
 
-[[r2_buckets]]
-binding = "LEVELS"
-bucket_name = "pengame-private-levels"
+# Where each locked game's files come from (made by scripts/locked-source.mjs). The cron below
+# copies them into the free GAME_FILES KV store once per commit; change "ref" to publish an update.
+LOCKED_SOURCES = '{"cruising-usa":{"repo":"Mrimagemakers/CrusingUSA","ref":"968b4ecd8a5abc550b6c065868fe551a035a9198","files":{"README.md":1775,"assets/fabios_pizzeria.glb":3796060,"assets/two_story_building.glb":219464,"index.html":320281,"manifest.webmanifest":488,"panoramas.md":4223,"pengame-tv.js":14182,"quest-icons/icon-192.png":15210,"quest-icons/icon-512.png":70539,"quest-release/SUBMISSION.md":2462}}}'
+
+[[kv_namespaces]]
+binding = "GAME_FILES"
+id = "15f734a291aa485c9c5dfa92dcef2dba"
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+# Optional instead of KV: a private R2 bucket (needs R2 turned on in Cloudflare; then use
+# scripts/upload-locked-game.mjs). When LEVELS is bound it is used first.
+# [[r2_buckets]]
+# binding = "LEVELS"
+# bucket_name = "pengame-private-levels"

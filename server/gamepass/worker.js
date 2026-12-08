@@ -105,6 +105,17 @@ export async function serveLockedGame(request, env, url) {
     return gatePage(401, 'Sign in to play', `${item.title} is part of the Games Pass, or you can buy it on its own.`,
       `${site}/play?item=${encodeURIComponent(item.id)}&return=${encodeURIComponent(back)}`, 'Sign in or get access');
   }
+  // No R2 bucket: serve from the free KV copy that importLockedGames() fills (whole files, no ranges).
+  if (!env.LEVELS && env.GAME_FILES) {
+    const { value, metadata } = await env.GAME_FILES.getWithMetadata(`games/${item.id}/${path}`, { type: 'stream' });
+    if (value === null) return path.endsWith('.html') ? gatePage(404, 'Page not found', 'That part of the game isn’t here.', `${url.origin}/g/${item.id}/`, `Open ${item.title}`) : new Response('Not found.', { status: 404 });
+    const etag = metadata?.etag ? `"${metadata.etag}"` : null;
+    const headers = new Headers({ 'Content-Type': metadata?.type || contentType(path), 'Cache-Control': path.endsWith('.html') ? 'private, no-cache' : 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+    if (etag) headers.set('ETag', etag);
+    if (etag && request.headers.get('If-None-Match') === etag) { value.cancel?.(); return new Response(null, { status: 304, headers }); }
+    return new Response(request.method === 'HEAD' ? null : value, { status: 200, headers });
+  }
+  if (!env.LEVELS) return gatePage(503, 'Back soon', `${item.title} is being connected. Please try again shortly.`);
   const object = await env.LEVELS.get(`games/${item.id}/${path}`, { range: request.headers, onlyIf: request.headers });
   if (!object) return path.endsWith('.html') ? gatePage(404, 'Page not found', 'That part of the game isn’t here.', `${url.origin}/g/${item.id}/`, `Open ${item.title}`) : new Response('Not found.', { status: 404 });
   const headers = new Headers();
@@ -131,6 +142,38 @@ export function entitled(subscriptions, prices) {
 }
 export function validLevel(value) { return Number.isInteger(value) && value >= 1 && value <= 999; }
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+// Copies each locked game's files from its GitHub repo into the GAME_FILES KV store, once per
+// commit. LOCKED_SOURCES is JSON: { "<game-id>": { "repo": "owner/name", "ref": "<full commit sha>",
+// "files": { "<path>": <size in bytes>, ... } } }. Runs from the cron trigger; a file whose size
+// doesn't match is not stored. GITHUB_TOKEN (optional secret, read-only) lets it read a private repo.
+export async function importLockedGames(env, fetcher = fetch) {
+  if (!env.GAME_FILES) return { skipped: 'no GAME_FILES store' };
+  const sources = JSON.parse(env.LOCKED_SOURCES || '{}');
+  const report = {};
+  for (const [id, src] of Object.entries(sources)) {
+    if (!itemById(id) || !/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(src.repo || '') || !/^[0-9a-f]{40}$/.test(src.ref || '')) { report[id] = 'bad source'; continue; }
+    const marker = `imported:${id}`;
+    if (await env.GAME_FILES.get(marker) === src.ref) { report[id] = 'up to date'; continue; }
+    let stored = 0; const problems = [];
+    for (const [raw, size] of Object.entries(src.files || {})) {
+      const path = gameFile(raw);
+      if (!path) { problems.push(`${raw}: bad name`); continue; }
+      const res = await fetcher(env.GITHUB_TOKEN
+        ? `https://api.github.com/repos/${src.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${src.ref}`
+        : `https://raw.githubusercontent.com/${src.repo}/${src.ref}/${path.split('/').map(encodeURIComponent).join('/')}`,
+        { headers: { 'User-Agent': 'pengame-gamepass', ...(env.GITHUB_TOKEN ? { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: 'application/vnd.github.raw' } : {}) } });
+      if (!res.ok) { problems.push(`${path}: HTTP ${res.status}`); continue; }
+      const body = await res.arrayBuffer();
+      if (body.byteLength !== size) { problems.push(`${path}: ${body.byteLength} bytes, expected ${size}`); continue; }
+      const etag = [...new Uint8Array(await crypto.subtle.digest('SHA-256', body))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
+      await env.GAME_FILES.put(`games/${id}/${path}`, body, { metadata: { type: contentType(path), etag, ref: src.ref } });
+      stored++;
+    }
+    if (!problems.length) await env.GAME_FILES.put(marker, src.ref);
+    report[id] = problems.length ? { stored, problems } : `imported ${stored} files`;
+  }
+  return report;
+}
 export default {
   async fetch(request, env) {
     // Locked game files are same-origin page loads, so they skip the cross-origin API checks below.
@@ -219,6 +262,7 @@ export default {
         const game = catalog.find(g => g.id === id);
         if (!game || !validLevel(level) || level > game.levels || !/^[a-zA-Z0-9_./-]+$/.test(filename) || filename.split('/').includes('..')) fail(404, 'Level not found.');
         if (level > 1) { const player = await user(); if (!await memberFor(await customersFor(player.id))) fail(403, 'Game Pass is required for level 2 and beyond.'); }
+        if (!env.LEVELS) fail(404, 'Level asset not found.');
         const object = await env.LEVELS.get(`${id}/${level}/${filename}`);
         if (!object) fail(404, 'Level asset not found.');
         const assetHeaders = new Headers(headers); object.writeHttpMetadata(assetHeaders); assetHeaders.set('Cache-Control', 'private, no-store'); assetHeaders.set('X-Content-Type-Options', 'nosniff');
@@ -257,5 +301,8 @@ export default {
       const checkout = await stripe('checkout/sessions', { mode: 'subscription', customer: customer.id, client_reference_id: player.id, 'line_items[0][price]': priceId, 'line_items[0][quantity]': '1', 'metadata[pengame]': 'game-pass', 'subscription_data[metadata][pengame_user_id]': player.id, success_url: `${returnUrl}?checkout=success`, cancel_url: `${returnUrl}?checkout=canceled` }, `pengame-checkout-${player.id}-${Math.floor(Date.now() / 1800000)}`);
       return json({ url: checkout.url });
     } catch (error) { return json({ error: error.status ? error.message : 'Service temporarily unavailable. Please try again.' }, error.status || 503); }
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(importLockedGames(env).then(r => console.log('locked game import', JSON.stringify(r))));
   },
 };
