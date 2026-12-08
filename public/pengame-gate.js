@@ -74,7 +74,13 @@
   fetch(SITE + '/gate-config.json', { cache: 'no-store' })
     .then(function (r) { return r.ok ? r.json() : { enabled: false }; })
     .then(function (cfg) {
-      if (!cfg || !cfg.enabled || !cfg.apiUrl) return unlock();
+      if (!cfg || !cfg.apiUrl) return unlock();
+      // Served by the access server itself (a locked game): it already checked the player.
+      if (location.origin === new URL(cfg.apiUrl).origin) return unlock();
+      // This game has moved behind the full lock: send the player to its locked address.
+      if ((cfg.locked || []).indexOf(item) !== -1) return location.replace(cfg.apiUrl + '/g/' + item + '/' + location.search);
+      // Sign-in for every other game only when the gate is fully on (not in locked-games-only mode).
+      if (!cfg.enabled) return unlock();
       var token = stored();
       if (!token) return lock();
       return fetch(cfg.apiUrl + '/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: item, token: token }) })

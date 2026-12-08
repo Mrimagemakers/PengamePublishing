@@ -3,15 +3,20 @@ import { Link } from 'react-router-dom';
 import { Mail, LogOut, ShieldCheck, Gamepad2 } from 'lucide-react';
 import PURCHASES from '@/data/purchases.json';
 import { PASS_PLANS, CONTACT_EMAIL } from '@/data/gamePass';
-import { auth, apiUrl } from '@/lib/gamepass';
+import { auth, apiUrl, gateFor, lockedPlayUrl } from '@/lib/gamepass';
 import './gamepass.css';
 
 // /play?item=<id>&return=<game address>
 // Signs the player in (Supabase email link), asks the access server whether they own the
 // item or have the Games Pass, and sends them back into the game with a 24-hour play token.
 // While sign-in is switched off (VITE_GATE_ENABLED), it just opens the game.
-const gateOn = import.meta.env.VITE_GATE_ENABLED === 'true' && Boolean(apiUrl && auth);
-const RETURN_HOSTS = ['mrimagemakers.github.io', 'pengamepublishing.com', 'www.pengamepublishing.com'];
+const apiHost = (() => { try { return new URL(apiUrl).hostname; } catch { return null; } })();
+const RETURN_HOSTS = ['mrimagemakers.github.io', 'pengamepublishing.com', 'www.pengamepublishing.com', ...(apiHost ? [apiHost] : [])];
+// A locked game lives on the access server, which takes the token in the query (it can't read a
+// fragment) and swaps it for a cookie. Games still on GitHub Pages take it in the fragment.
+const handBack = (url, token) => (apiHost && new URL(url).hostname === apiHost
+  ? `${url}${url.includes('?') ? '&' : '?'}pg_token=${encodeURIComponent(token)}`
+  : `${url}#pg_token=${encodeURIComponent(token)}`);
 
 function safeReturn(raw, fallback) {
   try {
@@ -23,20 +28,22 @@ function safeReturn(raw, fallback) {
 export default function Play() {
   const params = new URLSearchParams(window.location.search);
   const item = PURCHASES.items.find(i => i.id === params.get('item'));
-  const back = item ? safeReturn(params.get('return'), item.playUrl) : null;
+  const home = item ? (lockedPlayUrl(item.id) || item.playUrl) : null;
+  const back = item ? safeReturn(params.get('return'), home) : null;
   const justPaid = params.get('paid') === '1';
 
   const [session, setSession] = useState(null);
-  const [ready, setReady] = useState(!gateOn);
+  const gated = item ? gateFor(item.id) : false;
+  const [ready, setReady] = useState(!gated);
   const [state, setState] = useState({ phase: 'idle' }); // idle | checking | denied | error | sent
   const [email, setEmail] = useState('');
 
   useEffect(() => {
-    if (!gateOn) { if (back) window.location.replace(back); return; }
+    if (!gated) { if (back) window.location.replace(back); return; }
     auth.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
     const { data } = auth.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => data.subscription.unsubscribe();
-  }, [back]);
+  }, [back, gated]);
 
   const check = useMemo(() => async () => {
     if (!session || !item) return;
@@ -45,7 +52,7 @@ export default function Play() {
       const r = await fetch(`${apiUrl}/access?item=${encodeURIComponent(item.id)}`, { headers: { Authorization: `Bearer ${session.access_token}` } });
       const v = await r.json();
       if (!r.ok) throw new Error(v.error || 'Something went wrong. Please try again.');
-      if (v.allowed && v.token) { window.location.replace(`${back}#pg_token=${encodeURIComponent(v.token)}`); return; }
+      if (v.allowed && v.token) { window.location.replace(handBack(back, v.token)); return; }
       setState({ phase: 'denied', email: v.email });
     } catch (e) { setState({ phase: 'error', message: e.message }); }
   }, [session, item, back]);
@@ -66,7 +73,7 @@ export default function Play() {
     <p className="gp-lead">That link doesn’t match a PenGame game or book. <Link to="/game-pass">Browse every world</Link>.</p>
   </section></div>;
 
-  if (!gateOn || !ready) return <div className="gp"><section className="gp-section gp-play"><p className="gp-lead" role="status">Opening {item.title}…</p></section></div>;
+  if (!gated || !ready) return <div className="gp"><section className="gp-section gp-play"><p className="gp-lead" role="status">Opening {item.title}…</p></section></div>;
 
   return <div className="gp"><section className="gp-section gp-play" aria-labelledby="play-title">
     <p className="gp-eyebrow"><span /> PENGAME • SIGN IN TO PLAY</p>

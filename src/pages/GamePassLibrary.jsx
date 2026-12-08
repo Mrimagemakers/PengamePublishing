@@ -7,6 +7,7 @@ import GameCover from '@/components/games/GameCover';
 import RatingBadge from '@/components/gamepass/RatingBadge';
 import { useAge } from '@/components/gamepass/AgeGate';
 import { access, OWN_HOSTS } from '@/lib/ageRatings';
+import { lockedPlayUrl } from '@/lib/gamepass';
 import './gamepass.css';
 import BookExperiences from '@/components/gamepass/BookExperiences';
 
@@ -52,7 +53,7 @@ export default function GamePassLibrary() {
               {locked
                 ? <Link className="gp-card-link gp-locked" to="/game-safety#ratings">Locked for your age on this device <LockKeyhole size={16} aria-hidden="true" /></Link>
                 : <>
-                  <button type="button" className="gp-card-link" onClick={() => play(game)}>Play now <ArrowUpRight size={16} aria-hidden="true" /></button>
+                  <button type="button" className="gp-card-link" onClick={() => play(game, lockedPlayUrl(game.id) || game.url)}>Play now <ArrowUpRight size={16} aria-hidden="true" /></button>
                   {links.map(l => <button type="button" key={l.url} className="gp-card-link" onClick={() => play(game, l.url)}>{l.label} <ArrowUpRight size={16} aria-hidden="true" /></button>)}
                 </>}
               {game.book && !kid && <a className="gp-card-link gp-quiet" href={game.book.url}><BookOpen size={16} aria-hidden="true" /> Read {game.book.title}</a>}
