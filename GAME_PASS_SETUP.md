@@ -14,7 +14,7 @@
 **To switch it on (after the sign-in gate steps above):**
 
 1. Add `STRIPE_SECRET_KEY` as above and check `<worker>/status` shows `"ready":true`.
-2. In GitHub, set `VITE_GAMEPASS_API_URL` to the Worker address, `VITE_GATE_ENABLED=true` and `VITE_LOCKED_GAMES=cruising-usa`, and re-run the Pages deploy.
+2. In GitHub, set `VITE_GAMEPASS_API_URL` to the Worker address, `VITE_GATE_ENABLED=locked` (only the locked games ask for sign-in; `true` turns the sign-in gate on for every game that has the gate script, such as Changing the Channel) and `VITE_LOCKED_GAMES=cruising-usa`, and re-run the Pages deploy.
 3. Test on a phone, a computer and the Quest: open Cruising USA from the members' library, sign in, drive a few minutes. Open `<worker>/g/cruising-usa/` in a private window and check you get the sign-in page, not the game.
 4. Only then: make the CrusingUSA repo private and turn off its GitHub Pages.
 

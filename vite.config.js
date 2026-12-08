@@ -23,15 +23,18 @@ function publishWebsiteImages() {
 }
 
 // gate-config.json tells the sign-in gate in each game (public/pengame-gate.js) whether
-// sign-in is switched on and where the access server lives. Off unless VITE_GATE_ENABLED=true.
+// sign-in is switched on and where the access server lives. Off unless VITE_GATE_ENABLED is true or locked.
 function gateConfig() {
   return {
     name: 'gate-config',
     apply: 'build',
     generateBundle() {
       const apiUrl = (process.env.VITE_GAMEPASS_API_URL || '').replace(/\/$/, '')
+      // VITE_GATE_ENABLED=true: every game with the gate script asks for sign-in.
+      // VITE_GATE_ENABLED=locked: only the games in VITE_LOCKED_GAMES move behind the lock; the rest stay open.
       const enabled = process.env.VITE_GATE_ENABLED === 'true' && Boolean(apiUrl)
-      this.emitFile({ type: 'asset', fileName: 'gate-config.json', source: JSON.stringify({ enabled, apiUrl: enabled ? apiUrl : '', locked: enabled ? (process.env.VITE_LOCKED_GAMES || '').split(',').map(s => s.trim()).filter(Boolean) : [] }) })
+      const live = (enabled || process.env.VITE_GATE_ENABLED === 'locked') && Boolean(apiUrl)
+      this.emitFile({ type: 'asset', fileName: 'gate-config.json', source: JSON.stringify({ enabled, apiUrl: live ? apiUrl : '', locked: live ? (process.env.VITE_LOCKED_GAMES || '').split(',').map(s => s.trim()).filter(Boolean) : [] }) })
     },
   }
 }

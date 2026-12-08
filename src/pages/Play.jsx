@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Mail, LogOut, ShieldCheck, Gamepad2 } from 'lucide-react';
 import PURCHASES from '@/data/purchases.json';
 import { PASS_PLANS, CONTACT_EMAIL } from '@/data/gamePass';
-import { auth, apiUrl, gateOn, lockedPlayUrl } from '@/lib/gamepass';
+import { auth, apiUrl, gateFor, lockedPlayUrl } from '@/lib/gamepass';
 import './gamepass.css';
 
 // /play?item=<id>&return=<game address>
@@ -33,16 +33,17 @@ export default function Play() {
   const justPaid = params.get('paid') === '1';
 
   const [session, setSession] = useState(null);
-  const [ready, setReady] = useState(!gateOn);
+  const gated = item ? gateFor(item.id) : false;
+  const [ready, setReady] = useState(!gated);
   const [state, setState] = useState({ phase: 'idle' }); // idle | checking | denied | error | sent
   const [email, setEmail] = useState('');
 
   useEffect(() => {
-    if (!gateOn) { if (back) window.location.replace(back); return; }
+    if (!gated) { if (back) window.location.replace(back); return; }
     auth.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
     const { data } = auth.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => data.subscription.unsubscribe();
-  }, [back]);
+  }, [back, gated]);
 
   const check = useMemo(() => async () => {
     if (!session || !item) return;
@@ -72,7 +73,7 @@ export default function Play() {
     <p className="gp-lead">That link doesn’t match a PenGame game or book. <Link to="/game-pass">Browse every world</Link>.</p>
   </section></div>;
 
-  if (!gateOn || !ready) return <div className="gp"><section className="gp-section gp-play"><p className="gp-lead" role="status">Opening {item.title}…</p></section></div>;
+  if (!gated || !ready) return <div className="gp"><section className="gp-section gp-play"><p className="gp-lead" role="status">Opening {item.title}…</p></section></div>;
 
   return <div className="gp"><section className="gp-section gp-play" aria-labelledby="play-title">
     <p className="gp-eyebrow"><span /> PENGAME • SIGN IN TO PLAY</p>
