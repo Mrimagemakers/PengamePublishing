@@ -1,6 +1,6 @@
 /*
  * PenGame sign-in gate. Add one line to the <head> of a game or AR/VR book:
- *   <script src="https://pengamepublishing.com/pengame-gate.js" data-item="porch-war"></script>
+ *   <script src="https://pengamepublishing.com/pengame-gate.js" data-item="hues-got-flow"></script>
  * data-item is the item's id in src/data/purchases.json.
  *
  * While https://pengamepublishing.com/gate-config.json says the gate is off, this does nothing.

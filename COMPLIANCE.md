@@ -27,7 +27,6 @@ before relying on it, especially the children's privacy section.
 | Nia's Number Garden World | All Ages | Chat and presence only run on the Claude-hosted copy; the GitHub Pages copy the site links has them off. |
 | Hue's Got Flow | 10+ | Cartoon paint-blast boss fights. |
 | Great Outdoors Adventure | 13+ | Hunting with realistic rifles, shotguns and a revolver; wounded animals. |
-| Porch War | 13+ | Melee brawling with improvised weapons; street-crime setting. |
 | Turn Up Music | 13+ | Unfiltered internet radio; nightlife lounge; parties and voice chat (the app already switches these off under 18). |
 | StoryScape XR | 13+ | Live voice chat with other readers (WebRTC) and shareable room invites. |
 | Rap IQ City | 13+ (provisional) | Not reviewed: the game is a claude.ai chat artifact this review couldn't open. |

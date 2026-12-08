@@ -64,7 +64,7 @@ test('minors get a mode flag only on PenGame links', () => {
 });
 
 test('content notices cover 13+ games and motion warnings', () => {
-  assert.equal(needsWarning(GAMES.find(g => g.id === 'porch-war')), true);
+  assert.equal(needsWarning(GAMES.find(g => g.id === 'rap-iq-city')), true);
   assert.equal(needsWarning(GAMES.find(g => g.id === 'world-of-coasters')), true);
   assert.equal(needsWarning(GAMES.find(g => g.id === 'queen-of-the-seas')), false);
 });
