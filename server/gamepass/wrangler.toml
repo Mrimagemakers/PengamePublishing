@@ -8,15 +8,15 @@ ALLOWED_ORIGINS = "https://pengamepublishing.com,https://www.pengamepublishing.c
 SALES_ENABLED = "false"
 GAME_CATALOG = "[]"
 # Games served only to signed-in buyers and members from the private bucket (games/<id>/...), comma-separated.
-# Pilot: cruising-usa. Takes effect on the website only once the same list is set in the GitHub variable VITE_LOCKED_GAMES.
-LOCKED_GAMES = "cruising-usa"
+# Locked: cruising-usa (live Dec 8), world-of-coasters. Takes effect on the website only once the same list is set in the GitHub variable VITE_LOCKED_GAMES.
+LOCKED_GAMES = "cruising-usa,world-of-coasters"
 # sign-in (public values; the Stripe key and GATE_SECRET are secrets, set with `wrangler secret put`)
 SUPABASE_URL = "https://isdikaghisuptqthlqqw.supabase.co"
 SUPABASE_ANON_KEY = "sb_publishable_Skg0BrZbf1Qdqp6pDDT8ag_-WHgN3S3"
 
 # Where each locked game's files come from (made by scripts/locked-source.mjs). The cron below
 # copies them into the free GAME_FILES KV store once per commit; change "ref" to publish an update.
-LOCKED_SOURCES = '{"cruising-usa":{"repo":"Mrimagemakers/CrusingUSA","ref":"968b4ecd8a5abc550b6c065868fe551a035a9198","files":{"README.md":1775,"assets/fabios_pizzeria.glb":3796060,"assets/two_story_building.glb":219464,"index.html":320281,"manifest.webmanifest":488,"panoramas.md":4223,"pengame-tv.js":14182,"quest-icons/icon-192.png":15210,"quest-icons/icon-512.png":70539,"quest-release/SUBMISSION.md":2462}}}'
+LOCKED_SOURCES = '{"cruising-usa":{"repo":"Mrimagemakers/CrusingUSA","ref":"968b4ecd8a5abc550b6c065868fe551a035a9198","files":{"README.md":1775,"assets/fabios_pizzeria.glb":3796060,"assets/two_story_building.glb":219464,"index.html":320281,"manifest.webmanifest":488,"panoramas.md":4223,"pengame-tv.js":14182,"quest-icons/icon-192.png":15210,"quest-icons/icon-512.png":70539,"quest-release/SUBMISSION.md":2462}},"world-of-coasters":{"repo":"Mrimagemakers/WorldofCoasters","ref":"8619cbde65ee653ea64a688e9406f7e753cf7cb2","files":{"README.md":25563,"assets/banner-1.jpg":488971,"assets/banner-2.jpg":415023,"assets/characters/character-00.glb":1228280,"assets/characters/character-01.glb":1808032,"assets/characters/character-03.glb":1665372,"assets/characters/character-06.glb":1488704,"assets/characters/character-08.glb":1809836,"assets/characters/character-09.glb":1977236,"assets/characters/character-12.glb":1231448,"assets/meshy/meshy-dad.glb":1335552,"assets/meshy/meshy-grandma.glb":1295512,"assets/meshy/meshy-greeter.glb":1184852,"assets/meshy/meshy-host.glb":1171632,"assets/meshy/meshy-kid.glb":1262900,"assets/meshy/meshy-mechanic.glb":1276168,"assets/meshy/meshy-operator.glb":1189192,"assets/meshy/meshy-ticket.glb":1161476,"assets/meshy/meshy-vendor.glb":1310988,"assets/meshy/meshy-youngwoman.glb":1398620,"assets/models/anims.glb":925156,"assets/models/michelle.glb":3211440,"assets/sketchfab/README.md":2915,"assets/sketchfab/manifest.json":44716,"index.html":381732,"pengame-tv.js":14182}}}'
 
 [[kv_namespaces]]
 binding = "GAME_FILES"
