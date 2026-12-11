@@ -140,6 +140,13 @@ export async function serveLockedGame(request, env, url) {
 export function entitled(subscriptions, prices) {
   return subscriptions.some(s => s.status === 'active' && s.items.data.some(i => prices.includes(i.price.id)));
 }
+// Guest access for platform reviewers and testers: GUEST_EMAILS is a comma-separated list of
+// emails (set as a Cloudflare secret, never in this file) that may play the locked games without
+// a pass or purchase. They still sign in with that email. Empty or unset means no guests.
+export function guestAllowed(list, email, item, lockedGames) {
+  if (!list || !email || !item || !lockedGames.includes(item)) return false;
+  return String(list).split(',').map(e => e.trim().toLowerCase()).filter(Boolean).includes(String(email).toLowerCase());
+}
 export function validLevel(value) { return Number.isInteger(value) && value >= 1 && value <= 999; }
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 // Copies each locked game's files from its GitHub repo into the GAME_FILES KV store, once per
@@ -207,6 +214,7 @@ export default {
         const email = String(player.email).toLowerCase();
         const item = url.searchParams.get('item');
         if (item && !itemById(item)) fail(404, 'Unknown game or book.');
+        if (guestAllowed(env.GUEST_EMAILS, email, item, lockedGames(env))) return json({ email, pass: false, owned: [], guest: true, allowed: true, token: await signToken(env.GATE_SECRET, item) });
         const stripeGet = async (path) => {
           const r = await fetch(`https://api.stripe.com/v1/${path}`, { headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` } });
           const v = await r.json(); if (!r.ok) fail(502, 'Billing service temporarily unavailable. Please try again.'); return v;
