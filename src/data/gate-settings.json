@@ -2,5 +2,5 @@
   "_about": "Games Pass sign-in switch for the website. GitHub variables VITE_GAMEPASS_API_URL, VITE_GATE_ENABLED and VITE_LOCKED_GAMES override these when set. gateEnabled: 'false' = off, 'locked' = only lockedGames need sign-in, 'true' = every game with the gate script needs sign-in.",
   "apiUrl": "https://pengame-gamepass.mrimagemakers-414.workers.dev",
   "gateEnabled": "locked",
-  "lockedGames": "cruising-usa"
+  "lockedGames": "cruising-usa,world-of-coasters"
 }

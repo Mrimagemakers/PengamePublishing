@@ -19,3 +19,13 @@ test('unlisted origins denied and sales disabled by default', async () => {
   const res = await worker.fetch(new Request('https://api.example.com/catalog'),env); assert.equal((await res.json()).salesEnabled,false);
 });
 test('invalid or unconfigured levels are rejected', async () => { for(const path of ['/level/test/0/map.json','/level/test/3/map.json','/level/other/1/map.json']) assert.equal((await worker.fetch(new Request('https://api.example.com'+path),env)).status,404); });
+import { guestAllowed } from '../server/gamepass/worker.js';
+test('guest emails open only locked games, and only for listed emails', () => {
+  const list = ' Reviewer@Xbox.example , qa@sony.example ,';
+  assert.equal(guestAllowed(list, 'reviewer@xbox.example', 'world-of-coasters', ['world-of-coasters']), true);
+  assert.equal(guestAllowed(list, 'QA@SONY.EXAMPLE', 'world-of-coasters', ['world-of-coasters']), true);
+  assert.equal(guestAllowed(list, 'someone@else.example', 'world-of-coasters', ['world-of-coasters']), false);
+  assert.equal(guestAllowed(list, 'reviewer@xbox.example', 'queen-of-the-seas', ['world-of-coasters']), false);
+  for (const empty of [undefined, '', ' , ']) assert.equal(guestAllowed(empty, 'reviewer@xbox.example', 'world-of-coasters', ['world-of-coasters']), false);
+  assert.equal(guestAllowed(list, '', 'world-of-coasters', ['world-of-coasters']), false);
+});
