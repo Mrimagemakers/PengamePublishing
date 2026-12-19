@@ -1,5 +1,9 @@
 # PenGame Publishing Games Pass
 
+## Owner pass (December 2026)
+
+Emails listed in the Worker secret `OWNER_EMAILS` (comma-separated) get every game, book and the Games Pass when they sign in at `/play`, with no purchase and no Stripe lookup. It is a secret, not a `[vars]` entry, so owners' addresses never appear in this public repo. To add or change owners: Workers & Pages → pengame-gamepass → Settings → Variables and Secrets → `OWNER_EMAILS`, or `npx wrangler secret put OWNER_EMAILS`. Code: `ownerEmails` and the `/access` route in `server/gamepass/worker.js`; test in `tests/gate.test.mjs`.
+
 ## Full lock for Cruising USA (pilot, December 2026)
 
 **What's new:** Cruising USA can now be played only from the Games Pass server, not from public GitHub Pages. Its files live in the Worker's private Cloudflare KV store `pengame-game-files` (free plan, under `games/cruising-usa/`), and the Worker serves them at `<worker>/g/cruising-usa/` only to a browser that signed in at `/play` and holds a 24-hour play cookie for that game. Without one, the player gets a "Sign in to play" page. Because the files no longer come from GitHub, the Cruising USA repo can be made private once this works.
