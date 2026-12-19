@@ -44,3 +44,22 @@ test('the gate stays closed until the server is configured, and /access requires
   assert.equal((await worker.fetch(new Request('https://api.example.com/access?item=hues-got-flow'), bare)).status, 503);
   assert.equal((await worker.fetch(new Request('https://api.example.com/access?item=hues-got-flow'), env)).status, 401);
 });
+
+test('owner emails get every game and the Games Pass without Stripe', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    if (String(u).includes('/auth/v1/user')) return new Response(JSON.stringify({ email: 'Owner@Example.com', email_confirmed_at: '2026-12-01' }));
+    throw new Error('Stripe must not be called for an owner: ' + u);
+  };
+  try {
+    const ownerEnv = { ...env, STRIPE_SECRET_KEY: '', OWNER_EMAILS: 'someone@else.com, owner@example.com' };
+    const req = new Request('https://api.example.com/access?item=cruising-usa', { headers: { Authorization: 'Bearer abc' } });
+    const res = await (await worker.fetch(req, ownerEnv)).json();
+    assert.equal(res.owner, true); assert.equal(res.pass, true); assert.equal(res.allowed, true);
+    assert.ok(res.owned.includes('cruising-usa'));
+    assert.equal(await checkToken(SECRET, 'cruising-usa', res.token), true);
+    // without the owner list the same sign-in still needs Stripe, which is not configured here
+    const other = await worker.fetch(new Request('https://api.example.com/access?item=cruising-usa', { headers: { Authorization: 'Bearer abc' } }), { ...env, STRIPE_SECRET_KEY: '' });
+    assert.equal(other.status, 503);
+  } finally { globalThis.fetch = realFetch; }
+});
