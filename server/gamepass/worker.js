@@ -26,6 +26,10 @@ export async function checkToken(secret, item, token, now = Date.now()) {
   return diff === 0;
 }
 export const itemById = (id) => PURCHASES.items.find(i => i.id === id);
+// Owner pass: verified emails listed in the OWNER_EMAILS secret (comma-separated, set with
+// `wrangler secret put OWNER_EMAILS`, never in this file) get every game, book and the Games Pass
+// without a purchase. Kept as a secret so the owners' addresses stay out of the public repo.
+export const ownerEmails = (env) => String(env.OWNER_EMAILS || '').toLowerCase().split(/[\s,;]+/).filter(e => e.includes('@'));
 // Paid one-time purchases → item ids. Sessions come from Stripe's checkout session list.
 export function ownedItems(sessions) {
   const owned = new Set();
@@ -197,7 +201,7 @@ export default {
         return json({ ok: await checkToken(env.GATE_SECRET, body.item, body.token) });
       }
       if (url.pathname === '/access' && request.method === 'GET') {
-        if (!gateReady) fail(503, 'Sign-in is being connected. Please check back soon.');
+        if (!(env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.GATE_SECRET)) fail(503, 'Sign-in is being connected. Please check back soon.');
         const auth = request.headers.get('Authorization');
         if (!auth?.startsWith('Bearer ')) fail(401, 'Please sign in first.');
         const who = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { Authorization: auth, apikey: env.SUPABASE_ANON_KEY } });
@@ -207,6 +211,11 @@ export default {
         const email = String(player.email).toLowerCase();
         const item = url.searchParams.get('item');
         if (item && !itemById(item)) fail(404, 'Unknown game or book.');
+        if (ownerEmails(env).includes(email)) {
+          const allowed = item ? true : undefined;
+          return json({ email, owner: true, pass: true, owned: PURCHASES.items.map(i => i.id), allowed, token: allowed ? await signToken(env.GATE_SECRET, item) : undefined });
+        }
+        if (!gateReady) fail(503, 'Sign-in is being connected. Please check back soon.');
         const stripeGet = async (path) => {
           const r = await fetch(`https://api.stripe.com/v1/${path}`, { headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` } });
           const v = await r.json(); if (!r.ok) fail(502, 'Billing service temporarily unavailable. Please try again.'); return v;
