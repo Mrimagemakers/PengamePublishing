@@ -80,6 +80,27 @@ function gatePage(status, title, message, link, label) {
 <body><main><h1>${esc(title)}</h1><p>${esc(message)}</p>${link ? `<a href="${esc(link)}" autofocus>${esc(label)}</a>` : ''}</main></body></html>`;
   return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' } });
 }
+// Meta Horizon Store builds: Meta takes the payment, so the packaged app opens the game without the
+// Games Pass sign-in. Its address carries an unguessable key kept only in the QUEST_KEYS secret
+// ("key:item-id,key2:item-id") and inside the store APK, never in this repo.
+export const questKeys = (env) => Object.fromEntries(String(env.QUEST_KEYS || '').split(',').map(p => p.trim().split(':')).filter(([k, i]) => /^[A-Za-z0-9_-]{16,64}$/.test(k || '') && i));
+export async function serveQuestGame(request, env, url) {
+  const m = url.pathname.match(/^\/q\/([A-Za-z0-9_-]{16,64})(?:\/(.*))?$/);
+  const item = m && itemById(questKeys(env)[m[1]]);
+  if (!item) return gatePage(404, 'Game not found', 'That PenGame world isn’t here.', env.SITE_URL, 'Go to PenGame Publishing');
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed.', { status: 405 });
+  if (m[2] === undefined) return Response.redirect(`${url.origin}/q/${m[1]}/${url.search}`, 302);
+  const path = gameFile(m[2]);
+  if (!path || !env.GAME_FILES) return new Response('Not found.', { status: 404 });
+  const { value, metadata } = await env.GAME_FILES.getWithMetadata(`games/${item.id}/${path}`, { type: 'stream' });
+  if (value === null) return new Response('Not found.', { status: 404 });
+  const etag = metadata?.etag ? `"${metadata.etag}"` : null;
+  const headers = new Headers({ 'Content-Type': metadata?.type || contentType(path), 'Cache-Control': path.endsWith('.html') ? 'private, no-cache' : 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' });
+  if (etag) headers.set('ETag', etag);
+  if (etag && request.headers.get('If-None-Match') === etag) { value.cancel?.(); return new Response(null, { status: 304, headers }); }
+  return new Response(request.method === 'HEAD' ? null : value, { status: 200, headers });
+}
+
 export async function serveLockedGame(request, env, url) {
   const m = url.pathname.match(/^\/g\/([a-z0-9-]+)(?:\/(.*))?$/);
   const item = m && itemById(m[1]);
@@ -182,6 +203,9 @@ export default {
   async fetch(request, env) {
     // Locked game files are same-origin page loads, so they skip the cross-origin API checks below.
     if (new URL(request.url).pathname.startsWith('/g/')) return serveLockedGame(request, env, new URL(request.url));
+    if (new URL(request.url).pathname.startsWith('/q/')) return serveQuestGame(request, env, new URL(request.url));
+    // Digital Asset Links for the store apps (Trusted Web Activity verification), from the ASSET_LINKS setting.
+    if (new URL(request.url).pathname === '/.well-known/assetlinks.json' && env.ASSET_LINKS) return new Response(env.ASSET_LINKS, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } });
     const origin = request.headers.get('Origin');
     const allowed = (env.ALLOWED_ORIGINS || '').split(',');
     const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Vary': 'Origin' };

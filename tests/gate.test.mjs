@@ -63,3 +63,13 @@ test('owner emails get every game and the Games Pass without Stripe', async () =
     assert.equal(other.status, 503);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('store builds open the game by their private key, never without it', async () => {
+  const { serveQuestGame } = await import('../server/gamepass/worker.js');
+  const files = new Map([['games/cruising-usa/index.html', 'hello']]);
+  const env = { QUEST_KEYS: 'abcdefghijklmnop1234:cruising-usa', GAME_FILES: { getWithMetadata: async (k) => ({ value: files.has(k) ? new Response(files.get(k)).body : null, metadata: { type: 'text/html' } }) } };
+  const ok = await serveQuestGame(new Request('https://x/q/abcdefghijklmnop1234/index.html'), env, new URL('https://x/q/abcdefghijklmnop1234/index.html'));
+  assert.equal(ok.status, 200); assert.equal(await ok.text(), 'hello');
+  const bad = await serveQuestGame(new Request('https://x/q/wrongwrongwrongwrong/index.html'), env, new URL('https://x/q/wrongwrongwrongwrong/index.html'));
+  assert.equal(bad.status, 404);
+});

@@ -1,5 +1,13 @@
 # PenGame Publishing Games Pass
 
+## Meta Horizon Store build (December 2026)
+
+Meta takes payment for store copies, so the store APK opens the game without the Games Pass sign-in.
+- `/q/<key>/…` serves a game's files from the same KV copy as `/g/`. The key-to-game map lives only in the
+  Worker secret `QUEST_KEYS` (`key:item-id`, comma-separated) and inside the store APK, never in this repo.
+- `/.well-known/assetlinks.json` returns the `ASSET_LINKS` setting so the Trusted Web Activity verifies
+  (no address bar in the store app). Add each store app's package name and signing fingerprint there.
+
 ## Owner pass (December 2026)
 
 Emails listed in the Worker secret `OWNER_EMAILS` (comma-separated) get every game, book and the Games Pass when they sign in at `/play`, with no purchase and no Stripe lookup. It is a secret, not a `[vars]` entry, so owners' addresses never appear in this public repo. To add or change owners: Workers & Pages → pengame-gamepass → Settings → Variables and Secrets → `OWNER_EMAILS`, or `npx wrangler secret put OWNER_EMAILS`. Code: `ownerEmails` and the `/access` route in `server/gamepass/worker.js`; test in `tests/gate.test.mjs`.
