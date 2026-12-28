@@ -8,6 +8,10 @@
  * Players get a token from https://pengamepublishing.com/play after signing in with the email
  * they paid with (Games Pass or a one-time purchase). Tokens last 24 hours on that device.
  * If the PenGame servers can't be reached, the game opens rather than locking out paying players.
+ *
+ * It also counts plays: each time the game opens for a player (once per browser tab) it adds 1 to
+ * that game's count at the address in gate-config.json "plays". Only the game id and whether the
+ * screen is a touch screen are sent; no cookies, IP address or player id. See server/plays/.
  */
 (function () {
   var script = document.currentScript;
@@ -59,6 +63,16 @@
     };
     if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
   }
+  // Add 1 to this game's play count, once per browser tab. Never blocks or breaks the game.
+  function countPlay(url) {
+    if (!url) return;
+    var key = 'pg_counted_' + item;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) {}
+    var body = 'g=' + encodeURIComponent(item) + '&t=' + (navigator.maxTouchPoints > 1 ? '1' : '0');
+    var target = String(url).replace(/\/$/, '') + '/p';
+    try { if (navigator.sendBeacon && navigator.sendBeacon(target, new Blob([body], { type: 'text/plain' }))) return; } catch (e) {}
+    try { fetch(target, { method: 'POST', body: body, mode: 'no-cors', keepalive: true }); } catch (e) {}
+  }
   function store(token) { try { localStorage.setItem(KEY, token); } catch (e) {} }
   function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function forget() { try { localStorage.removeItem(KEY); } catch (e) {} }
@@ -74,20 +88,23 @@
   fetch(SITE + '/gate-config.json', { cache: 'no-store' })
     .then(function (r) { return r.ok ? r.json() : { enabled: false }; })
     .then(function (cfg) {
-      if (!cfg || !cfg.apiUrl) return unlock();
+      cfg = cfg || {};
+      // The game is opening for this player: open it and count the play.
+      var open = function () { unlock(); countPlay(cfg.plays); };
+      if (!cfg.apiUrl) return open();
       // Served by the access server itself (a locked game): it already checked the player.
-      if (location.origin === new URL(cfg.apiUrl).origin) return unlock();
-      // This game has moved behind the full lock: send the player to its locked address.
+      if (location.origin === new URL(cfg.apiUrl).origin) return open();
+      // This game has moved behind the full lock: send the player to its locked address (counted there).
       if ((cfg.locked || []).indexOf(item) !== -1) return location.replace(cfg.apiUrl + '/g/' + item + '/' + location.search);
       // Sign-in for every other game only when the gate is fully on (not in locked-games-only mode).
-      if (!cfg.enabled) return unlock();
+      if (!cfg.enabled) return open();
       var token = stored();
       if (!token) return lock();
       return fetch(cfg.apiUrl + '/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: item, token: token }) })
         .then(function (r) {
-          if (!r.ok) return unlock(); // server trouble: don't lock out paying players
+          if (!r.ok) return open(); // server trouble: don't lock out paying players
           return r.json().then(function (v) {
-            if (v && v.ok) return unlock();
+            if (v && v.ok) return open();
             forget();
             lock('Your access has ended or needs refreshing. Sign in again to keep playing.');
           });

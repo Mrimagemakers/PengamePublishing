@@ -1,0 +1,15 @@
+name = "pengame-plays"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+# Game ids that may be counted (the ids in src/data/games.js, plus books that load the gate script).
+GAMES = "queen-of-the-seas,coloring-odyssey,world-of-coasters,cruising-usa,first-flight,great-outdoors,nias-world,ravenbrook,turn-up-music,storyscape-xr,rap-iq-city,atl-nightclub-mogul,about-last-night,hues-got-flow,changing-the-channel"
+# Sites whose pages may send a play. Quest store apps that wrap a github.io page send as github.io.
+ALLOWED_ORIGINS = "https://pengamepublishing.com,https://www.pengamepublishing.com,https://mrimagemakers.github.io,https://pengame-gamepass.mrimagemakers-414.workers.dev,https://turnupmusic.online,https://www.turnupmusic.online,https://storyscapexr.com,https://www.storyscapexr.com"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pengame-plays"
+database_id = "ff00b696-6e25-4bdb-9e75-404e0993ba93"
