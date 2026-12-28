@@ -37,7 +37,9 @@ function gateConfig() {
       // VITE_GATE_ENABLED=locked: only the games in VITE_LOCKED_GAMES move behind the lock; the rest stay open.
       const enabled = mode === 'true' && Boolean(apiUrl)
       const live = (enabled || mode === 'locked') && Boolean(apiUrl)
-      this.emitFile({ type: 'asset', fileName: 'gate-config.json', source: JSON.stringify({ enabled, apiUrl: live ? apiUrl : '', locked: live ? lockedList.split(',').map(s => s.trim()).filter(Boolean) : [] }) })
+      // plays: the play counter (server/plays). Empty switches counting off in every game.
+      const plays = (process.env.VITE_PLAYS_URL ?? GATE.playsUrl ?? '').replace(/\/$/, '')
+      this.emitFile({ type: 'asset', fileName: 'gate-config.json', source: JSON.stringify({ enabled, apiUrl: live ? apiUrl : '', locked: live ? lockedList.split(',').map(s => s.trim()).filter(Boolean) : [], plays }) })
     },
   }
 }
