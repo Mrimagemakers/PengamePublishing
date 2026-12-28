@@ -11,13 +11,13 @@ Counts how many times each game is opened, so the weekly recap can show real pla
 - **Switch:** `playsUrl` in `src/data/gate-settings.json` goes into `gate-config.json` as `plays`. Set it to `""` (or the GitHub variable `VITE_PLAYS_URL` to empty, if added to the deploy workflow) and redeploy to stop counting everywhere.
 - **New game:** add its id to `GAMES` in `server/plays/wrangler.toml` and redeploy the Worker (`npx wrangler deploy` from `server/plays`), or the Worker turns its plays away. A new site that sends plays goes in `ALLOWED_ORIGINS`.
 
-Reading the numbers (D1 console in Cloudflare, `npx wrangler d1 execute pengame-plays --remote --command "..."`, or the Cloudflare API `POST /accounts/<account>/d1/database/<id>/query`), for the week Monday to Sunday:
+Reading the numbers (D1 console in Cloudflare, `npx wrangler d1 execute pengame-plays --remote --command "..."`, or the Cloudflare API `POST /accounts/<account>/d1/database/<id>/query`), for the 7 days before a Sunday recap (Sunday through Saturday, so a 6 PM Sunday run never splits a day):
 
 ```sql
-SELECT game, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-28' AND '2027-01-03' GROUP BY game ORDER BY plays DESC;
-SELECT country, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-28' AND '2027-01-03' GROUP BY country ORDER BY plays DESC;
-SELECT device, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-28' AND '2027-01-03' GROUP BY device ORDER BY plays DESC;
-SELECT game, country, device, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-28' AND '2027-01-03' GROUP BY 1, 2, 3 ORDER BY plays DESC LIMIT 20;
+SELECT game, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-27' AND '2027-01-02' GROUP BY game ORDER BY plays DESC;
+SELECT country, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-27' AND '2027-01-02' GROUP BY country ORDER BY plays DESC;
+SELECT device, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-27' AND '2027-01-02' GROUP BY device ORDER BY plays DESC;
+SELECT game, country, device, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-27' AND '2027-01-02' GROUP BY 1, 2, 3 ORDER BY plays DESC LIMIT 20;
 ```
 
 Limits: a player who blocks trackers, or a game opened with no network, isn't counted, so these are close to real but slightly low. Rap IQ City lives on claude.ai and can't load the counter.
