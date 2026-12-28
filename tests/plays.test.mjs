@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import worker, { deviceType, nyDay, SCHEMA } from '../server/plays/worker.js';
+import worker, { deviceType, nyDay, SCHEMA, statsRange, shiftDay, readStats } from '../server/plays/worker.js';
 
 const UA = {
   quest: 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/35.0 Chrome/126.0 VR Safari/537.36',
@@ -35,12 +35,16 @@ test('days are New York dates', () => {
 // A tiny stand-in for D1 that keeps the tally in memory.
 function fakeDb() {
   const rows = new Map();
+  const sources = new Map();
   return {
-    rows,
+    rows, sources,
     prepare(sql) {
-      assert.match(sql, /ON CONFLICT \(day, game, country, device\) DO UPDATE SET plays = plays \+ 1/);
-      return { bind: (...v) => ({ run: async () => { const k = v.join('|'); rows.set(k, (rows.get(k) || 0) + 1); } }) };
+      const table = sql.includes('INTO sources') ? sources : rows;
+      if (table === rows) assert.match(sql, /ON CONFLICT \(day, game, country, device\) DO UPDATE SET plays = plays \+ 1/);
+      else assert.match(sql, /ON CONFLICT \(day, game, source\) DO UPDATE SET plays = plays \+ 1/);
+      return { bind: (...v) => ({ table, key: v.join('|') }) };
     },
+    async batch(list) { for (const { table, key } of list) table.set(key, (table.get(key) || 0) + 1); },
   };
 }
 const env = (DB) => ({ DB, GAMES: 'cruising-usa,queen-of-the-seas', ALLOWED_ORIGINS: 'https://mrimagemakers.github.io,https://pengame-gamepass.mrimagemakers-414.workers.dev' });
@@ -54,11 +58,13 @@ test('a play adds one to that day, game, country and device, and nothing persona
   const DB = fakeDb();
   assert.equal((await send(DB, 'g=cruising-usa&t=0')).status, 204);
   assert.equal((await send(DB, 'g=cruising-usa&t=0')).status, 204);
-  assert.equal((await send(DB, 'g=queen-of-the-seas&t=1', { ua: UA.mac, country: 'GB' })).status, 204);
+  assert.equal((await send(DB, 'g=queen-of-the-seas&t=1&a=1', { ua: UA.mac, country: 'GB' })).status, 204);
   const keys = [...DB.rows.keys()].map((k) => k.split('|').slice(1).join('|'));
   assert.deepEqual(keys.sort(), ['cruising-usa|US|vr', 'queen-of-the-seas|GB|tablet']);
   assert.equal([...DB.rows.values()].reduce((a, b) => a + b, 0), 3);
   for (const k of DB.rows.keys()) assert.equal(k.split('|').length, 4); // day, game, country, device only
+  const src = [...DB.sources.entries()].map(([k, n]) => k.split('|').slice(1).join('|') + '=' + n);
+  assert.deepEqual(src.sort(), ['cruising-usa|web=2', 'queen-of-the-seas|app=1']);
 });
 
 test('unknown games, other sites, bots and odd countries are handled', async () => {
@@ -76,12 +82,14 @@ test('unknown games, other sites, bots and odd countries are handled', async () 
 
 test('the D1 table has one row per day, game, country and device', () => {
   assert.match(SCHEMA, /PRIMARY KEY \(day, game, country, device\)/);
+  assert.match(SCHEMA, /PRIMARY KEY \(day, game, source\)/);
   assert.doesNotMatch(SCHEMA, /ip|agent|email|user/i);
 });
 
 // Run the real browser scripts against a pretend page and record what they send.
-async function runScript(file, { item = 'cruising-usa', config, origin = 'https://mrimagemakers.github.io', tab = new Map() } = {}) {
+async function runScript(file, { item = 'cruising-usa', config, origin = 'https://mrimagemakers.github.io', tab = new Map(), app = false } = {}) {
   const beacons = [];
+  const bodies = [];
   const classes = new Set();
   const el = () => ({ setAttribute() {}, appendChild() {}, remove() {}, querySelector: () => ({ focus() {}, set href(v) {} }), classList: { add() {}, remove() {} } });
   const document = {
@@ -93,14 +101,15 @@ async function runScript(file, { item = 'cruising-usa', config, origin = 'https:
   const location = { origin, href: origin + '/x/', hash: '', search: '', pathname: '/x/', replace: (u) => beacons.push('redirect ' + u) };
   const sandbox = {
     document, location, history: { replaceState() {} }, URL, Blob, encodeURIComponent, decodeURIComponent, JSON,
-    navigator: { maxTouchPoints: 0, sendBeacon: (u, b) => { beacons.push(u); return true; } },
+    navigator: { maxTouchPoints: 0, sendBeacon: (u, b) => { beacons.push(u); bodies.push(b); return true; } },
+    matchMedia: (q) => ({ matches: app && q.includes('standalone') }),
     sessionStorage: { getItem: (k) => tab.get(k) ?? null, setItem: (k, v) => tab.set(k, v) },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     fetch: async (u) => { if (String(u).endsWith('/gate-config.json')) return { ok: true, json: async () => config }; throw new Error('unexpected fetch ' + u); },
   };
   vm.runInNewContext(readFileSync(new URL('../public/' + file, import.meta.url), 'utf8'), sandbox);
   await new Promise((r) => setTimeout(r, 20));
-  return { beacons, locked: classes.has('pg-locked') };
+  return { beacons, locked: classes.has('pg-locked'), bodies: await Promise.all(bodies.map((x) => x.text())) };
 }
 
 const API = 'https://pengame-gamepass.mrimagemakers-414.workers.dev';
@@ -129,4 +138,62 @@ test('the standalone counter counts once per tab and respects the switch', async
   assert.deepEqual((await runScript('pengame-count.js', { item: 'queen-of-the-seas', config: cfg, tab })).beacons, [PLAYS + '/p']);
   assert.deepEqual((await runScript('pengame-count.js', { item: 'queen-of-the-seas', config: cfg, tab })).beacons, []);
   assert.deepEqual((await runScript('pengame-count.js', { item: 'queen-of-the-seas', config: { ...cfg, plays: '' } })).beacons, []);
+});
+
+test('the stats range defaults to the last 7 New York days and refuses nonsense', () => {
+  const p = (q) => new URLSearchParams(q);
+  assert.deepEqual(statsRange(p(''), '2026-12-28'), { from: '2026-12-22', to: '2026-12-28' });
+  assert.deepEqual(statsRange(p('days=28'), '2026-12-28'), { from: '2026-12-01', to: '2026-12-28' });
+  assert.deepEqual(statsRange(p('from=2026-12-27&to=2027-01-02')), { from: '2026-12-27', to: '2027-01-02' });
+  assert.equal(shiftDay('2027-01-02', 6), '2026-12-27');
+  for (const bad of ['from=2027-01-02&to=2026-12-27', 'from=x&to=2026-12-27', 'from=2026-12-27', "from=2020-01-01&to=2026-12-27"]) assert.throws(() => statsRange(p(bad)));
+});
+
+test('stats are only for owners, checked with the Games Pass Worker', async () => {
+  const calls = [];
+  const GAMEPASS = { fetch: async (u, init) => { calls.push(init.headers.Authorization); return new Response(JSON.stringify({ owner: init.headers.Authorization === 'Bearer owner' })); } };
+  const rows = { 'game, device': [{ game: 'cruising-usa', device: 'vr', plays: 5 }, { game: 'cruising-usa', device: 'phone', plays: 2 }, { game: 'queen-of-the-seas', device: 'tablet', plays: 3 }],
+    country: [{ country: 'US', plays: 9 }, { country: 'GB', plays: 1 }], device: [{ device: 'vr', plays: 5 }], source: [{ source: 'app', plays: 4 }],
+    day: [{ day: '2026-12-28', plays: 4 }, { day: '2026-12-27', plays: 6 }], 'game, source': [{ game: 'cruising-usa', source: 'app', plays: 4 }] };
+  const DB = { prepare: (sql) => ({ bind: (from, to) => ({ all: async () => {
+    assert.equal(from <= to, true);
+    const cols = sql.match(/SELECT (.*), SUM/)[1];
+    assert.equal(/FROM sources/.test(sql), cols.includes('source'));
+    return { results: rows[cols] };
+  } }) }) };
+  const env2 = { DB, GAMEPASS, ALLOWED_ORIGINS: 'https://pengamepublishing.com' };
+  const get = (auth, origin = 'https://pengamepublishing.com', q = '') => worker.fetch(new Request('https://x.workers.dev/stats' + q, { headers: { ...(auth ? { Authorization: auth } : {}), Origin: origin } }), env2);
+  assert.equal((await get()).status, 401);
+  assert.equal((await get('Bearer someone')).status, 403);
+  assert.equal((await get('Bearer owner', 'https://evil.example')).status, 403);
+  assert.equal((await get('Bearer owner', undefined, '?from=bad&to=2026-12-01')).status, 400);
+  const res = await get('Bearer owner');
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'), 'https://pengamepublishing.com');
+  const v = await res.json();
+  assert.equal(v.total, 10);
+  assert.deepEqual(v.byGame[0], { game: 'cruising-usa', plays: 7, devices: { vr: 5, phone: 2 }, sources: { app: 4 } });
+  assert.deepEqual(v.byDay.map((d) => d.day), ['2026-12-27', '2026-12-28']);
+  assert.ok(calls.includes('Bearer someone') && calls.includes('Bearer owner'));
+});
+
+test('installed store apps are marked as app plays', async () => {
+  const tab = new Map();
+  const cfg = { enabled: false, apiUrl: '', locked: [], plays: PLAYS };
+  const r = await runScript('pengame-count.js', { item: 'queen-of-the-seas', config: cfg, tab, app: true });
+  assert.deepEqual(r.bodies, ['g=queen-of-the-seas&t=0&a=1']);
+  const web = await runScript('pengame-gate.js', { item: 'hues-got-flow', config: cfg });
+  assert.deepEqual(web.bodies, ['g=hues-got-flow&t=0&a=0']);
+  const appGate = await runScript('pengame-gate.js', { item: 'world-of-coasters', config: cfg, app: true });
+  assert.deepEqual(appGate.bodies, ['g=world-of-coasters&t=0&a=1']);
+});
+
+test('the owner page script is valid and talks only to Supabase and the play counter', () => {
+  const html = readFileSync(new URL('../public/play-stats.html', import.meta.url), 'utf8');
+  const js = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
+  assert.doesNotThrow(() => new Function(js));
+  assert.match(html, /noindex/);
+  const hosts = [...js.matchAll(/https:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(hosts)].sort(), ['isdikaghisuptqthlqqw.supabase.co', 'pengame-plays.mrimagemakers-414.workers.dev']);
+  assert.doesNotMatch(js, /innerHTML/);
 });

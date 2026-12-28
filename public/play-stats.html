@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>PenGame plays</title>
+<!--
+  Owner-only dashboard for the PenGame play counter (server/plays). Signs in with the same
+  email link as /play (Supabase), then reads /stats from the pengame-plays Worker, which only
+  answers for emails on the Games Pass owner list. No numbers are in this file.
+-->
+<style>
+  :root{--navy:#0A1730;--navy-2:#0f2142;--navy-3:#162b52;--line:#22365d;--gold:#F2D27A;--ink:#f4f5ff;--muted:#b4c0d8;--bar:#d9a53a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--navy);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  main{max-width:1100px;margin:auto;padding:40px max(4vw,18px) 60px}
+  h1{font-size:clamp(32px,5vw,48px);margin:6px 0 4px;line-height:1.1}
+  h2{font-size:20px;margin:36px 0 12px}
+  .eyebrow{font-size:11px;font-weight:800;letter-spacing:2px;color:var(--gold);text-transform:uppercase}
+  .muted{color:var(--muted)} .small{font-size:13px;color:var(--muted)}
+  a{color:var(--gold)}
+  button,.btn{font:inherit;font-weight:800;font-size:14px;border-radius:8px;padding:10px 16px;cursor:pointer;border:1px solid #4a5f88;background:transparent;color:var(--ink)}
+  button.primary{background:var(--gold);color:var(--navy);border-color:transparent}
+  button[aria-pressed="true"]{background:var(--gold);color:var(--navy);border-color:transparent}
+  button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  form{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+  input{flex:1 1 260px;min-height:46px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--navy-2);color:var(--ink);font-size:16px}
+  .ranges{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+  .tile{background:var(--navy-2);border:1px solid var(--line);border-radius:10px;padding:16px}
+  .tile b{display:block;font-size:28px;color:var(--gold);line-height:1.2}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left;white-space:normal}
+  th{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+  .scroll{overflow-x:auto}
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 28px}
+  .bar{display:grid;grid-template-columns:150px 1fr 56px;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+  .bar i{display:block;height:12px;border-radius:6px;background:var(--bar);min-width:2px}
+  .bar span:last-child{text-align:right}
+  .days{display:flex;align-items:flex-end;gap:3px;height:120px;border-bottom:1px solid var(--line)}
+  .days i{flex:1;background:var(--bar);border-radius:3px 3px 0 0;min-height:2px}
+  .note{background:var(--navy-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-top:28px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">PenGame Publishing</p>
+  <h1>Plays across your games</h1>
+  <p class="muted">Each play is one time a game opened, once per browser tab. Numbers update right away.</p>
+
+  <section id="signin" hidden>
+    <p>Sign in with your owner email. We’ll email you a link that brings you back here.</p>
+    <form id="signin-form">
+      <label class="small" for="email" hidden>Email</label>
+      <input id="email" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="Email">
+      <button class="primary" type="submit">Email me a sign-in link</button>
+    </form>
+  </section>
+
+  <p id="status" role="status" class="muted"></p>
+
+  <section id="stats" hidden>
+    <div class="ranges" role="group" aria-label="Date range">
+      <button type="button" data-days="7">Last 7 days</button>
+      <button type="button" data-days="28">Last 4 weeks</button>
+      <button type="button" data-days="90">Last 3 months</button>
+      <button type="button" data-days="365">Last year</button>
+    </div>
+    <p class="small" id="range"></p>
+    <div class="tiles" id="tiles"></div>
+
+    <h2>By game</h2>
+    <div class="scroll"><table id="games"></table></div>
+
+    <div class="cols">
+      <div><h2>Where people play</h2><div id="countries"></div></div>
+      <div><h2>What they play on</h2><div id="devices"></div><h2>Store apps or web</h2><div id="sources"></div></div>
+    </div>
+
+    <h2>Plays per day</h2>
+    <div class="days" id="days" aria-hidden="true"></div>
+    <p class="small" id="days-label"></p>
+
+    <div class="note">
+      <b>SideQuest and Meta Horizon Store</b>
+      <p class="small">Plays inside the SideQuest and Meta Horizon Store builds are counted above under “Store app”. Downloads, sales and ratings stay in each store’s own dashboard behind your sign-in. Meta’s numbers start once a game passes 100 users: <a href="https://developers.meta.com/horizon/manage/" rel="noopener">Meta Horizon developer dashboard</a>.</p>
+    </div>
+    <p class="small" style="margin-top:24px"><span id="who"></span> <button type="button" id="signout">Sign out</button></p>
+  </section>
+</main>
+<script>
+(function () {
+  var SUPABASE_URL = 'https://isdikaghisuptqthlqqw.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_Skg0BrZbf1Qdqp6pDDT8ag_-WHgN3S3';
+  var PLAYS = 'https://pengame-plays.mrimagemakers-414.workers.dev';
+  var KEY = 'pg_stats_auth';
+  var NAMES = {
+    'queen-of-the-seas': 'Queen of the Seas', 'coloring-odyssey': 'Coloring Odyssey', 'world-of-coasters': 'World of Coasters',
+    'cruising-usa': 'Cruising USA', 'first-flight': 'First Flight', 'great-outdoors': 'Great Outdoors Adventure',
+    'nias-world': 'Nia’s Number Garden World', 'ravenbrook': 'Ravenbrook Manor', 'turn-up-music': 'Turn Up Music',
+    'storyscape-xr': 'StoryScape XR', 'rap-iq-city': 'Rap IQ City', 'atl-nightclub-mogul': 'ATL Nightclub Mogul',
+    'about-last-night': 'About Last Night', 'hues-got-flow': 'Hue’s Got Flow', 'changing-the-channel': 'Changing the Channel'
+  };
+  var DEVICES = { vr: 'VR headset', phone: 'Phone', tablet: 'Tablet', computer: 'Computer', tv: 'TV' };
+  var SOURCES = { app: 'Store app', web: 'Web browser' };
+  var regions; try { regions = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) {}
+  var country = function (c) { if (c === 'XX') return 'Unknown'; try { return (regions && regions.of(c)) || c; } catch (e) { return c; } };
+  var $ = function (id) { return document.getElementById(id); };
+  var el = function (tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+  var fmt = function (n) { return Number(n || 0).toLocaleString('en-US'); };
+  var say = function (t) { $('status').textContent = t || ''; };
+
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } }
+  function save(v) { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) {} }
+
+  // Coming back from the emailed link: the sign-in arrives in the address fragment.
+  var h = new URLSearchParams(location.hash.replace(/^#/, ''));
+  if (h.get('access_token')) {
+    save({ access: h.get('access_token'), refresh: h.get('refresh_token'), until: Date.now() + (Number(h.get('expires_in')) || 3600) * 1000 });
+    history.replaceState(null, '', location.pathname);
+  } else if (h.get('error_description')) {
+    say(h.get('error_description').replace(/\+/g, ' ') + '. Please ask for a new link.');
+    history.replaceState(null, '', location.pathname);
+  }
+
+  function refresh(auth) {
+    if (!auth || !auth.refresh) return Promise.resolve(null);
+    return fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: auth.refresh }) })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (v) { if (!v || !v.access_token) return null; var a = { access: v.access_token, refresh: v.refresh_token, until: Date.now() + (v.expires_in || 3600) * 1000 }; save(a); return a; })
+      .catch(function () { return null; });
+  }
+  function token() {
+    var a = load();
+    if (!a) return Promise.resolve(null);
+    if (a.until - Date.now() > 60000) return Promise.resolve(a);
+    return refresh(a);
+  }
+
+  function signedOut(message) {
+    save(null);
+    $('stats').hidden = true; $('signin').hidden = false;
+    say(message || '');
+  }
+
+  $('signin-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    say('Sending…');
+    var back = location.origin + location.pathname;
+    fetch(SUPABASE_URL + '/auth/v1/otp?redirect_to=' + encodeURIComponent(back), { method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: $('email').value.trim() }) })
+      .then(function (r) { say(r.ok ? 'Check your inbox for a sign-in link, and open it on this device.' : 'That didn’t send. Please try again in a minute.'); })
+      .catch(function () { say('That didn’t send. Please check your connection.'); });
+  });
+  $('signout').addEventListener('click', function () { signedOut('Signed out.'); });
+
+  var days = 7;
+  [].forEach.call(document.querySelectorAll('[data-days]'), function (b) {
+    b.addEventListener('click', function () { days = Number(b.getAttribute('data-days')); show(); });
+  });
+
+  function bars(box, rows, label) {
+    box.textContent = '';
+    var max = rows.reduce(function (m, r) { return Math.max(m, r.plays); }, 0) || 1;
+    if (!rows.length) box.appendChild(el('p', 'No plays yet.', 'small'));
+    rows.forEach(function (r) {
+      var row = el('div', null, 'bar');
+      row.appendChild(el('span', label(r)));
+      var track = el('span'); var fill = el('i'); fill.style.width = (100 * r.plays / max) + '%'; track.appendChild(fill); row.appendChild(track);
+      row.appendChild(el('span', fmt(r.plays)));
+      box.appendChild(row);
+    });
+  }
+
+  function render(d) {
+    $('range').textContent = d.from + ' to ' + d.to + ' (New York days)';
+    var tiles = $('tiles'); tiles.textContent = '';
+    var top = function (rows, label) { return rows && rows.length ? label(rows[0]) : 'None yet'; };
+    var vr = (d.byDevice || []).filter(function (r) { return r.device === 'vr'; }).reduce(function (n, r) { return n + r.plays; }, 0);
+    [['Plays', fmt(d.total)], ['Most played', top(d.byGame, function (g) { return NAMES[g.game] || g.game; })],
+     ['Top country', top(d.byCountry, function (c) { return country(c.country); })],
+     ['In VR headsets', d.total ? Math.round(100 * vr / d.total) + '%' : '0%']].forEach(function (t) {
+      var tile = el('div', null, 'tile'); tile.appendChild(el('span', t[0], 'small')); tile.appendChild(el('b', t[1])); tiles.appendChild(tile);
+    });
+
+    var table = $('games'); table.textContent = '';
+    var head = el('tr'); ['Game', 'Plays', 'VR', 'Phone', 'Tablet', 'Computer', 'TV', 'Store app'].forEach(function (c) { head.appendChild(el('th', c)); });
+    table.appendChild(head);
+    if (!d.byGame.length) { var none = el('tr'); var td = el('td', 'No plays in this range yet.'); td.colSpan = 8; none.appendChild(td); table.appendChild(none); }
+    d.byGame.forEach(function (g) {
+      var tr = el('tr');
+      [NAMES[g.game] || g.game, fmt(g.plays), fmt(g.devices.vr), fmt(g.devices.phone), fmt(g.devices.tablet), fmt(g.devices.computer), fmt(g.devices.tv), fmt(g.sources.app)]
+        .forEach(function (v) { tr.appendChild(el('td', v)); });
+      table.appendChild(tr);
+    });
+
+    bars($('countries'), (d.byCountry || []).slice(0, 12), function (r) { return country(r.country); });
+    bars($('devices'), d.byDevice || [], function (r) { return DEVICES[r.device] || r.device; });
+    bars($('sources'), d.bySource || [], function (r) { return SOURCES[r.source] || r.source; });
+
+    var box = $('days'); box.textContent = '';
+    var map = {}; (d.byDay || []).forEach(function (r) { map[r.day] = r.plays; });
+    var list = []; for (var t = new Date(d.from + 'T12:00:00Z'); t.toISOString().slice(0, 10) <= d.to; t.setUTCDate(t.getUTCDate() + 1)) list.push(t.toISOString().slice(0, 10));
+    var max = Math.max.apply(null, list.map(function (k) { return map[k] || 0; }).concat([1]));
+    list.forEach(function (k) { var i = el('i'); i.style.height = (100 * (map[k] || 0) / max) + '%'; i.title = k + ': ' + fmt(map[k]); box.appendChild(i); });
+    $('days-label').textContent = 'Busiest day: ' + (d.byDay && d.byDay.length ? d.byDay.slice().sort(function (a, b) { return b.plays - a.plays; })[0].day : 'none yet');
+  }
+
+  function show() {
+    [].forEach.call(document.querySelectorAll('[data-days]'), function (b) { b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-days')) === days)); });
+    say('Loading…');
+    token().then(function (auth) {
+      if (!auth) return signedOut();
+      return fetch(PLAYS + '/stats?days=' + days, { headers: { Authorization: 'Bearer ' + auth.access } }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (v) {
+          if (r.status === 401) return signedOut('Please sign in again.');
+          if (!r.ok) { $('signin').hidden = true; $('stats').hidden = true; return say((v && v.error) || 'Couldn’t load the numbers. Please try again.'); }
+          $('signin').hidden = true; $('stats').hidden = false; say('');
+          render(v);
+        });
+      });
+    }).catch(function () { say('Couldn’t reach the play counter. Please check your connection.'); });
+  }
+
+  show();
+})();
+</script>
+</body>
+</html>

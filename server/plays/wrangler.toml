@@ -13,3 +13,8 @@ ALLOWED_ORIGINS = "https://pengamepublishing.com,https://www.pengamepublishing.c
 binding = "DB"
 database_name = "pengame-plays"
 database_id = "ff00b696-6e25-4bdb-9e75-404e0993ba93"
+
+# Owner check for /stats: asks the Games Pass Worker (/access) whether the signed-in email is an owner.
+[[services]]
+binding = "GAMEPASS"
+service = "pengame-gamepass"

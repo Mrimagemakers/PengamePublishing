@@ -6,6 +6,8 @@ Counts how many times each game is opened, so the weekly recap can show real pla
 
 - **What is counted:** one play each time a game opens for a player, once per browser tab (a reload in the same tab doesn't count again). The sign-in screen isn't a play; a locked game is counted when its locked copy opens.
 - **What is kept:** a daily tally per game, country and device type, nothing else. No IP address, cookie, user agent, account or player id is stored. Country is Cloudflare's own two-letter lookup (`XX` when unknown). Device is `vr`, `phone`, `tablet`, `computer` or `tv`. Days are New York dates. Bots and link previews are skipped.
+- **Store apps or web:** a second table, `sources(day, game, source, plays)`, splits the same plays into `app` (running as an installed app: the SideQuest and Meta Horizon Store builds, or a home-screen app) and `web`.
+- **Owner page:** `https://pengamepublishing.com/play-stats.html` (`public/play-stats.html`, not linked anywhere, `noindex`). Sign in with the emailed link (the same Supabase sign-in as `/play`; its redirect is covered by the existing `https://pengamepublishing.com/play*` allow-list entry). It shows plays by game, country, device and store app vs web for 7 days, 4 weeks, 3 months or a year. The Worker's `GET /stats` only answers when the Games Pass Worker says the signed-in email is on its `OWNER_EMAILS` list (service binding `GAMEPASS`), so the numbers stay private.
 - **Where:** Cloudflare Worker `pengame-plays` (`server/plays/worker.js`, `server/plays/wrangler.toml`) at `https://pengame-plays.mrimagemakers-414.workers.dev`, writing to the D1 database `pengame-plays` (id `ff00b696-6e25-4bdb-9e75-404e0993ba93`), table `plays(day, game, country, device, plays)`. Both run on Cloudflare's free plan.
 - **In the games:** `public/pengame-gate.js` counts every game that already loads the gate. Games without the gate load `public/pengame-count.js` with one line: `<script src="https://pengamepublishing.com/pengame-count.js" data-item="<game id>" async></script>`.
 - **Switch:** `playsUrl` in `src/data/gate-settings.json` goes into `gate-config.json` as `plays`. Set it to `""` (or the GitHub variable `VITE_PLAYS_URL` to empty, if added to the deploy workflow) and redeploy to stop counting everywhere.
@@ -19,6 +21,8 @@ SELECT country, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-27' AN
 SELECT device, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-27' AND '2027-01-02' GROUP BY device ORDER BY plays DESC;
 SELECT game, country, device, SUM(plays) AS plays FROM plays WHERE day BETWEEN '2026-12-27' AND '2027-01-02' GROUP BY 1, 2, 3 ORDER BY plays DESC LIMIT 20;
 ```
+
+Store dashboards: SideQuest and the Meta Horizon Store keep downloads, sales and ratings in their own dashboards behind the owner's sign-in. Neither documents an API for them. Meta's dashboard can download CSV files (Analytics > Download Your Data) once an app passes 100 lifetime users.
 
 Limits: a player who blocks trackers, or a game opened with no network, isn't counted, so these are close to real but slightly low. Rap IQ City lives on claude.ai and can't load the counter.
 
