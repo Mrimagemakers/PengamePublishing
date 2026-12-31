@@ -66,6 +66,21 @@ export function gameFile(rest) {
   if (path.split('/').some(seg => seg === '.' || seg === '..')) return null;
   return path;
 }
+
+// ── Device linking (like signing in a TV app) ──────────────────────────────
+// A game shows a short code; the player signs in on pengamepublishing.com/link and enters it.
+// The code lives 10 minutes in KV; only the game that asked for it (holding the random id) can collect the result.
+const PAIR_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export function pairCode(rand = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+  const b = rand(6); let c = '';
+  for (let i = 0; i < 6; i++) c += PAIR_ALPHABET[b[i] % PAIR_ALPHABET.length];
+  return c;
+}
+export function normCode(raw) {
+  const c = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return c.length === 6 && [...c].every(ch => PAIR_ALPHABET.includes(ch)) ? c : null;
+}
+export function maskEmail(email) { const [u, d] = String(email).split('@'); return d ? `${u.slice(0, 2)}${'•'.repeat(Math.max(1, u.length - 2))}@${d}` : ''; }
 export function readCookie(header, name) {
   for (const part of (header || '').split(';')) {
     const i = part.indexOf('=');
@@ -207,7 +222,8 @@ export default {
     // Digital Asset Links for the store apps (Trusted Web Activity verification), from the ASSET_LINKS setting.
     if (new URL(request.url).pathname === '/.well-known/assetlinks.json' && env.ASSET_LINKS) return new Response(env.ASSET_LINKS, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } });
     const origin = request.headers.get('Origin');
-    const allowed = (env.ALLOWED_ORIGINS || '').split(',');
+    const self = new URL(request.url).origin;
+    const allowed = [...(env.ALLOWED_ORIGINS || '').split(','), self];
     const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Vary': 'Origin' };
     if (allowed.includes(origin)) Object.assign(headers, { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' });
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers });
@@ -217,6 +233,40 @@ export default {
       const url = new URL(request.url);
       // ── Sign-in gate routes ──
       const gateReady = Boolean(env.STRIPE_SECRET_KEY && env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.GATE_SECRET);
+      // ── Device linking: /pair/start (game) → /pair/claim (signed-in website) → /pair/poll (game) ──
+      if (url.pathname.startsWith('/pair/')) {
+        if (!env.GAME_FILES || !env.GATE_SECRET) fail(503, 'Linking is being connected. Please try again soon.');
+        const readPair = async (code) => { try { return JSON.parse(await env.GAME_FILES.get(`pair:${code}`) || 'null'); } catch { return null; } };
+        if (url.pathname === '/pair/start' && request.method === 'POST') {
+          const code = pairCode(), id = b64url(crypto.getRandomValues(new Uint8Array(18)));
+          await env.GAME_FILES.put(`pair:${code}`, JSON.stringify({ id, status: 'pending' }), { expirationTtl: 600 });
+          return json({ code, id, expires: 600 });
+        }
+        if (url.pathname === '/pair/poll' && request.method === 'GET') {
+          const code = normCode(url.searchParams.get('code')), rec = code && await readPair(code);
+          if (!rec || rec.id !== url.searchParams.get('id')) return json({ status: 'expired' });
+          if (rec.status !== 'done') return json({ status: 'pending' });
+          await env.GAME_FILES.delete(`pair:${code}`);
+          return json({ status: 'done', owner: rec.owner, who: rec.who, token: rec.owner ? await signToken(env.GATE_SECRET, 'owner-unlock') : undefined });
+        }
+        if (url.pathname === '/pair/claim' && request.method === 'POST') {
+          if (!(env.SUPABASE_URL && env.SUPABASE_ANON_KEY)) fail(503, 'Sign-in is being connected. Please check back soon.');
+          const auth = request.headers.get('Authorization');
+          if (!auth?.startsWith('Bearer ')) fail(401, 'Please sign in first.');
+          const who = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { Authorization: auth, apikey: env.SUPABASE_ANON_KEY } });
+          if (!who.ok) fail(401, 'Please sign in again.');
+          const player = await who.json();
+          if (!player.email || !player.email_confirmed_at) fail(401, 'Verify your email to continue.');
+          const email = String(player.email).toLowerCase();
+          const body = await request.json().catch(() => ({}));
+          const code = normCode(body.code), rec = code && await readPair(code);
+          if (!rec || rec.status !== 'pending') fail(404, 'That code has expired or was already used. Get a new code in the game.');
+          const owner = ownerEmails(env).includes(email);
+          await env.GAME_FILES.put(`pair:${code}`, JSON.stringify({ ...rec, status: 'done', owner, who: maskEmail(email) }), { expirationTtl: 300 });
+          return json({ ok: true, owner });
+        }
+        fail(404, 'Not found.');
+      }
       if (url.pathname === '/status' && request.method === 'GET') return json({ ready: gateReady, locked: lockedGames(env) });
       if (url.pathname === '/verify' && request.method === 'POST') {
         if (!gateReady) fail(503, 'Sign-in is being connected.');
