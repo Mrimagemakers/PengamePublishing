@@ -84,7 +84,7 @@ export const GAMES = [
   {
     id: "cruising-usa",
     image: "/game-art/cruising-usa.webp",
-    title: "Cruising USA",
+    title: "Overdrive America",
     tagline: "Take the wheel on a 3D road trip across America.",
     description:
       "A 3D driving game you can play on your phone, your computer, or in a headset.",
